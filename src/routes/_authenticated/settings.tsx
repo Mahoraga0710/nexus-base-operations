@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
   component: SettingsPage,
 });
 
-const ROLES: AppRole[] = ["admin", "employee", "client"];
+const ROLES: AppRole[] = ["admin", "employee"];
 
 function SettingsPage() {
   const { isAdmin } = useAuth();

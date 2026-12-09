@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { LayoutDashboard, Building2, FolderKanban, ListChecks, Inbox, Settings, Hexagon } from "lucide-react";
+import { LayoutDashboard, FolderKanban, ListChecks, Settings, Hexagon, History } from "lucide-react";
 
 import {
   Sidebar,
@@ -19,10 +19,9 @@ type NavItem = { title: string; url: string; icon: typeof LayoutDashboard; staff
 
 const items: NavItem[] = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
-  { title: "Clients", url: "/clients", icon: Building2, staffOnly: true },
   { title: "Projects", url: "/projects", icon: FolderKanban },
   { title: "Tasks", url: "/tasks", icon: ListChecks },
-  { title: "Requests", url: "/requests", icon: Inbox },
+  { title: "Activity log", url: "/activity", icon: History, adminOnly: true },
   { title: "Settings", url: "/settings", icon: Settings, adminOnly: true },
 ];
 

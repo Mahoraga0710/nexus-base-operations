@@ -1,5 +1,13 @@
 # NEXUS Roadmap
 
+## INTERNAL ENGINEERING WORKSPACE — CURRENT
+- [ ] GitHub repository link shared by the user (waiting for link)
+- [ ] Company-wide engineering workspace: projects and task list/Kanban with owners, priorities and deadlines
+- [ ] Collaboration: comments, subtasks, assignment/comment notifications
+- [ ] Admin-only accountability log
+- [ ] Staff-only access for approved Admin and Employee accounts
+- [ ] Verify project/task persistence, assignment, comments, notifications and role boundaries
+
 ## FOUNDATION / PHASE 0 (done + verified)
 - [x] Authentication (register, login, logout, password reset, persistent session)
 - [x] Database (users, clients, projects, tasks, comments, feedback, files, activity, notifications)

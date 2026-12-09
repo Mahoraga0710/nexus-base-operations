@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+Keep shared engineering-workspace labels and staff lookups in a common domain module so project and task screens stay consistent.

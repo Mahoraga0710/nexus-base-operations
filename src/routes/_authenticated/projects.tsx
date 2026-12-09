@@ -91,8 +91,18 @@ function ProjectsPage() {
 
   async function save() {
     const name = form.name.trim();
-    if (!name) return toast.error("Project name is required");
-    if (name.length > 120) return toast.error("Name must be 120 characters or fewer");
+    if (!user) {
+      toast.error("Your session has expired. Sign in again.");
+      return;
+    }
+    if (!name) {
+      toast.error("Project name is required");
+      return;
+    }
+    if (name.length > 120) {
+      toast.error("Name must be 120 characters or fewer");
+      return;
+    }
     setSaving(true);
     const payload = {
       name,
@@ -104,19 +114,34 @@ function ProjectsPage() {
     };
     const res = editing
       ? await supabase.from("projects").update(payload).eq("id", editing.id)
-      : await supabase.from("projects").insert({ ...payload, created_by: user!.id });
+      : await supabase.from("projects").insert({ ...payload, created_by: user.id });
     setSaving(false);
-    if (res.error) return toast.error(res.error.message);
+    if (res.error) {
+      toast.error(res.error.message);
+      return;
+    }
     toast.success(editing ? "Project updated" : "Project created");
     setOpen(false);
     qc.invalidateQueries({ queryKey: ["projects"] });
   }
 
   async function remove(p: ProjectRow) {
-    if (!confirm(`Delete "${p.name}" and all its tasks?`)) return;
-    await supabase.from("tasks").delete().eq("project_id", p.id);
+    if (!window.confirm(`Delete "${p.name}" and all its tasks?`)) return;
+    const { error: commentsError } = await supabase.from("comments").delete().eq("project_id", p.id);
+    if (commentsError) {
+      toast.error(commentsError.message);
+      return;
+    }
+    const { error: tasksError } = await supabase.from("tasks").delete().eq("project_id", p.id);
+    if (tasksError) {
+      toast.error(tasksError.message);
+      return;
+    }
     const { error } = await supabase.from("projects").delete().eq("id", p.id);
-    if (error) return toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     toast.success("Project deleted");
     qc.invalidateQueries();
   }

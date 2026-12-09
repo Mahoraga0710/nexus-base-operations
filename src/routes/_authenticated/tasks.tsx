@@ -33,9 +33,9 @@ type Search = { project?: string; view?: "list" | "board"; mine?: boolean };
 
 export const Route = createFileRoute("/_authenticated/tasks")({
   validateSearch: (s: Record<string, unknown>): Search => ({
-    project: typeof s.project === "string" ? s.project : undefined,
-    view: s.view === "board" ? "board" : s.view === "list" ? "list" : undefined,
-    mine: s.mine === true || s.mine === "true" ? true : undefined,
+    ...(typeof s["project"] === "string" ? { project: s["project"] } : {}),
+    ...(s["view"] === "board" || s["view"] === "list" ? { view: s["view"] } : {}),
+    ...(s["mine"] === true || s["mine"] === "true" ? { mine: true } : {}),
   }),
   head: () => ({
     meta: [
@@ -90,7 +90,9 @@ function TasksPage() {
       const { data, error } = await supabase.from("comments").select("task_id").not("task_id", "is", null);
       if (error) throw error;
       const out: Record<string, number> = {};
-      for (const c of data ?? []) out[c.task_id!] = (out[c.task_id!] ?? 0) + 1;
+      for (const c of data ?? []) {
+        if (c.task_id) out[c.task_id] = (out[c.task_id] ?? 0) + 1;
+      }
       return out;
     },
   });
@@ -128,7 +130,14 @@ function TasksPage() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Select
           value={search.project ?? "all"}
-          onValueChange={(v) => navigate({ search: (s) => ({ ...s, project: v === "all" ? undefined : v }) })}
+          onValueChange={(v) =>
+            navigate({
+              search: (s) => {
+                const { project: _project, ...rest } = s;
+                return v === "all" ? rest : { ...rest, project: v };
+              },
+            })
+          }
         >
           <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -138,7 +147,14 @@ function TasksPage() {
         </Select>
         <Button
           variant={search.mine ? "default" : "outline"}
-          onClick={() => navigate({ search: (s) => ({ ...s, mine: s.mine ? undefined : true }) })}
+          onClick={() =>
+            navigate({
+              search: (s) => {
+                const { mine: _mine, ...rest } = s;
+                return search.mine ? rest : { ...rest, mine: true };
+              },
+            })
+          }
         >
           My tasks
         </Button>
@@ -271,7 +287,7 @@ function TasksPage() {
   );
 }
 
-function TaskMeta({ subs, comments }: { subs: string | null; comments?: number }) {
+function TaskMeta({ subs, comments }: { subs: string | null; comments: number | undefined }) {
   if (!subs && !comments) return null;
   return (
     <span className="ml-2 inline-flex items-center gap-2 text-xs font-normal text-muted-foreground">
@@ -291,7 +307,7 @@ function TaskFormDialog({
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  defaultProjectId?: string;
+  defaultProjectId: string | undefined;
   parent?: TaskRow;
 }) {
   const { user } = useAuth();
@@ -311,9 +327,22 @@ function TaskFormDialog({
 
   async function save() {
     const t = title.trim();
-    if (!t) return toast.error("Title is required");
-    if (t.length > 200) return toast.error("Title must be 200 characters or fewer");
-    if (!pid) return toast.error("Choose a project");
+    if (!user) {
+      toast.error("Your session has expired. Sign in again.");
+      return;
+    }
+    if (!t) {
+      toast.error("Title is required");
+      return;
+    }
+    if (t.length > 200) {
+      toast.error("Title must be 200 characters or fewer");
+      return;
+    }
+    if (!pid) {
+      toast.error("Choose a project");
+      return;
+    }
     setSaving(true);
     const { error } = await supabase.from("tasks").insert({
       title: t,
@@ -324,11 +353,14 @@ function TaskFormDialog({
       priority,
       status,
       due_date: due || null,
-      created_by: user!.id,
+      created_by: user.id,
       position: Date.now() % 2147483647,
     });
     setSaving(false);
-    if (error) return toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     toast.success(parent ? "Subtask added" : "Task created");
     setTitle(""); setDescription(""); setAssignee(""); setDue(""); setPriority("medium"); setStatus("todo");
     onOpenChange(false);
@@ -438,34 +470,61 @@ function TaskDetailDialog({
 
   async function update(patch: Partial<TaskRow>) {
     const { error } = await supabase.from("tasks").update(patch).eq("id", task.id);
-    if (error) return toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     qc.invalidateQueries({ queryKey: ["tasks"] });
   }
 
   async function post() {
     const text = body.trim();
     if (!text) return;
-    if (text.length > 5000) return toast.error("Comment is too long");
+    if (!user) {
+      toast.error("Your session has expired. Sign in again.");
+      return;
+    }
+    if (text.length > 5000) {
+      toast.error("Comment is too long");
+      return;
+    }
     setPosting(true);
-    const { error } = await supabase.from("comments").insert({ task_id: task.id, author_id: user!.id, body: text });
+    const { error } = await supabase.from("comments").insert({ task_id: task.id, author_id: user.id, body: text });
     setPosting(false);
-    if (error) return toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     setBody("");
     qc.invalidateQueries({ queryKey: ["comments", task.id] });
     qc.invalidateQueries({ queryKey: ["comment-counts"] });
   }
 
   async function remove() {
-    if (!confirm("Delete this task and its subtasks?")) return;
-    await supabase.from("tasks").delete().eq("parent_task_id", task.id);
+    if (!window.confirm("Delete this task and its subtasks?")) return;
+    const taskIds = [task.id, ...subtasks.map((item) => item.id)];
+    const { error: commentsError } = await supabase.from("comments").delete().in("task_id", taskIds);
+    if (commentsError) {
+      toast.error(commentsError.message);
+      return;
+    }
+    const { error: subtasksError } = await supabase.from("tasks").delete().eq("parent_task_id", task.id);
+    if (subtasksError) {
+      toast.error(subtasksError.message);
+      return;
+    }
     const { error } = await supabase.from("tasks").delete().eq("id", task.id);
-    if (error) return toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     toast.success("Task deleted");
     onClose();
     qc.invalidateQueries({ queryKey: ["tasks"] });
   }
 
   const canDelete = isAdmin || task.created_by === user?.id;
+  const parentTaskId = task.parent_task_id;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -484,8 +543,8 @@ function TaskDetailDialog({
             />
           </DialogTitle>
         </DialogHeader>
-        {task.parent_task_id && (
-          <Button variant="link" className="h-auto justify-start p-0 text-xs" onClick={() => onOpenTask(task.parent_task_id!)}>
+        {parentTaskId && (
+          <Button variant="link" className="h-auto justify-start p-0 text-xs" onClick={() => onOpenTask(parentTaskId)}>
             ← Back to parent task
           </Button>
         )}
