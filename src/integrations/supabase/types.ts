@@ -880,6 +880,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      approve_ai_task_plan: {
+        Args: { p_assignments?: Json; p_new_tasks?: Json; p_project_id: string }
+        Returns: Json
+      }
       can_view_project: {
         Args: { _project_id: string; _user_id: string }
         Returns: boolean
