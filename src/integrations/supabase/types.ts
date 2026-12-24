@@ -19,7 +19,7 @@ export type Database = {
           actor_id: string | null
           client_id: string | null
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           entity_id: string | null
           entity_type: string
           event_type: string
@@ -27,11 +27,12 @@ export type Database = {
           project_id: string | null
           summary: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           client_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           entity_id?: string | null
           entity_type: string
           event_type: string
@@ -43,7 +44,7 @@ export type Database = {
           actor_id?: string | null
           client_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           entity_id?: string | null
           entity_type?: string
           event_type?: string
@@ -95,6 +96,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           client_id: string
@@ -191,6 +193,7 @@ export type Database = {
           tier: Database["public"]["Enums"]["plan_tier"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cancel_at_period_end?: boolean
           client_id: string
@@ -240,6 +243,7 @@ export type Database = {
           updated_at: string
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           contact_email?: string | null
           contact_phone?: string | null
@@ -297,6 +301,7 @@ export type Database = {
           task_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           body: string
@@ -363,6 +368,7 @@ export type Database = {
           subject: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           body: string
@@ -427,6 +433,7 @@ export type Database = {
           updated_at: string
           uploader_id: string
         }
+        ComputedFields: never
         Insert: {
           client_id?: string | null
           created_at?: string
@@ -506,6 +513,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -549,6 +557,7 @@ export type Database = {
           status: Database["public"]["Enums"]["account_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           client_id?: string | null
@@ -591,6 +600,7 @@ export type Database = {
           role: Database["public"]["Enums"]["project_member_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -638,6 +648,7 @@ export type Database = {
           status: Database["public"]["Enums"]["project_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           budget?: number | null
           client_id?: string | null
@@ -700,6 +711,7 @@ export type Database = {
           request_id: string
           url: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -734,6 +746,7 @@ export type Database = {
           updated_at: string
           usage_date: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           created_at?: string
@@ -778,6 +791,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assignee_id?: string | null
           created_at?: string
@@ -846,6 +860,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -877,7 +892,7 @@ export type Database = {
         Args: { _project_id: string; _task_id: string }
         Returns: string
       }
-      current_client_id: { Args: never; Returns: string }
+      current_client_id: { Args: Record<PropertyKey, never>; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -891,7 +906,7 @@ export type Database = {
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
       my_request_allowance: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           daily_limit: number
           tier: Database["public"]["Enums"]["plan_tier"]
