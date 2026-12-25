@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderKanban, Pencil, Plus, Trash2 } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { FolderKanban, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
 import { supabase } from "@/integrations/supabase/client";
+import { summarizeProjectStatus } from "@/lib/ai.functions";
 import {
   PRIORITIES,
   PROJECT_STATUSES,
@@ -70,6 +72,36 @@ function ProjectsPage() {
   const [editing, setEditing] = useState<ProjectRow | null>(null);
   const [form, setForm] = useState<Form>(empty);
   const [saving, setSaving] = useState(false);
+  const summarizeFn = useServerFn(summarizeProjectStatus);
+  const [aiProject, setAiProject] = useState<ProjectRow | null>(null);
+  const [aiSummary, setAiSummary] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+
+  async function runAiSummary(p: ProjectRow) {
+    setAiProject(p);
+    setAiSummary("");
+    setAiLoading(true);
+    try {
+      const c = counts[p.id] ?? { open: 0, total: 0 };
+      const res = await summarizeFn({
+        data: {
+          name: p.name,
+          description: p.description ?? "",
+          status: p.status,
+          priority: p.priority,
+          dueDate: p.due_date ?? "",
+          openTasks: c.open,
+          totalTasks: c.total,
+        },
+      });
+      setAiSummary(res.summary);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to generate AI summary.");
+      setAiProject(null);
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   function startCreate() {
     setEditing(null);
@@ -192,7 +224,10 @@ function ProjectsPage() {
                     <TableCell className="text-sm">
                       {counts[p.id]?.open ?? 0} / {counts[p.id]?.total ?? 0}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right whitespace-nowrap">
+                      <Button size="icon" variant="ghost" onClick={() => runAiSummary(p)} aria-label="AI status summary" title="AI status summary">
+                        <Sparkles className="size-4" />
+                      </Button>
                       <Button size="icon" variant="ghost" onClick={() => startEdit(p)} aria-label="Edit project">
                         <Pencil className="size-4" />
                       </Button>
@@ -262,6 +297,32 @@ function ProjectsPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
             <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(aiProject)} onOpenChange={(v) => { if (!v) setAiProject(null); }}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="size-4 text-primary" />
+              AI Status Summary — {aiProject?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-4 text-sm leading-relaxed">
+            {aiLoading ? "Analyzing project status with Gemini…" : aiSummary}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={!aiSummary}
+              onClick={() => {
+                navigator.clipboard.writeText(aiSummary);
+                toast.success("Summary copied to clipboard.");
+              }}
+            >
+              Copy
+            </Button>
+            <Button onClick={() => setAiProject(null)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

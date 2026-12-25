@@ -4,7 +4,6 @@ import { Hexagon } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -95,16 +94,6 @@ function AuthPage() {
     }
     setResetSent(true);
     toast.success("Reset link sent.");
-  }
-
-  async function handleGoogle() {
-    const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
-    if (result.error) {
-      toast.error("Google sign-in failed. Please try again.");
-      return;
-    }
-    if (result.redirected) return;
-    navigate({ to: "/dashboard", replace: true });
   }
 
   return (
@@ -239,18 +228,6 @@ function AuthPage() {
                     </Button>
                   </form>
                 </TabsContent>
-
-                <div className="mt-6">
-                  <div className="relative mb-4 text-center">
-                    <span className="relative z-10 bg-card px-2 text-xs uppercase tracking-wide text-muted-foreground">
-                      or
-                    </span>
-                    <span className="absolute left-0 top-1/2 h-px w-full bg-border" />
-                  </div>
-                  <Button type="button" variant="outline" className="w-full" onClick={handleGoogle}>
-                    Continue with Google
-                  </Button>
-                </div>
               </Tabs>
             )}
           </CardContent>
