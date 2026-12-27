@@ -1,12 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
 const analyzeSchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().min(1, "Description is required"),
 });
 
 export const analyzeRequirement = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .validator(analyzeSchema)
   .handler(async ({ data }) => {
     const { generateWithGemini } = await import("./gemini.server");
@@ -27,24 +30,54 @@ const projectSummarySchema = z.object({
   dueDate: z.string().optional().default(""),
   openTasks: z.number().int().nonnegative(),
   totalTasks: z.number().int().nonnegative(),
+  tasks: z
+    .array(
+      z.object({
+        title: z.string(),
+        status: z.string(),
+        priority: z.string(),
+        due_date: z.string().nullable().optional(),
+      }),
+    )
+    .optional()
+    .default([]),
 });
 
 export const summarizeProjectStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .validator(projectSummarySchema)
   .handler(async ({ data }) => {
     const { generateWithGemini } = await import("./gemini.server");
+    const taskLines =
+      data.tasks.length > 0
+        ? data.tasks
+            .map(
+              (t) =>
+                `- [${t.status}] ${t.title} (priority: ${t.priority}${t.due_date ? `, due: ${t.due_date}` : ""})`,
+            )
+            .join("\n")
+        : "(No tasks created yet)";
+
     const result = await generateWithGemini({
-      systemInstruction:
-        "You are a project operations assistant. Provide: (1) a brief executive status summary, (2) key risks or items to watch, and (3) a short client-friendly status update they can copy and send. Keep it concise.",
+      systemInstruction: [
+        "You are a senior software delivery manager preparing a project status report.",
+        "Use clean, readable plain text with uppercase section headings and simple '- ' bullets (avoid raw markdown like ###, **, or >).",
+        "Cover these sections concisely without fluff:",
+        "1. HEALTH & SUMMARY (rate as ON TRACK, AT RISK, or NEEDS SCOPING; note completion % and timeline reality)",
+        "2. TASK BREAKDOWN (group highlights by done, active/in-progress, blocked/overdue, or urgent)",
+        "3. RISKS & IMMEDIATE NEXT ACTIONS (concrete, software-engineering-focused steps)",
+        "4. SUGGESTED INITIAL TASKS / MILESTONES (only if fewer than 3 tasks exist — give 4-6 realistic engineering tasks)",
+        "5. CLIENT-READY UPDATE (short, professional email draft ready to copy and send)",
+      ].join("\n"),
       prompt: [
         `Project: ${data.name}`,
-        data.description ? `Description: ${data.description}` : "",
+        data.description ? `Description: ${data.description}` : "Description: not provided",
         `Status: ${data.status} | Priority: ${data.priority}`,
-        data.dueDate ? `Due date: ${data.dueDate}` : "Due date: not set",
-        `Tasks: ${data.openTasks} open / ${data.totalTasks} total (${data.totalTasks - data.openTasks} done)`,
-      ]
-        .filter(Boolean)
-        .join("\n"),
+        data.dueDate ? `Target Due Date: ${data.dueDate}` : "Target Due Date: not set",
+        `Today: ${new Date().toISOString().slice(0, 10)}`,
+        `Task Count: ${data.openTasks} open / ${data.totalTasks} total (${data.totalTasks - data.openTasks} done)`,
+        `Tasks:\n${taskLines}`,
+      ].join("\n"),
     });
 
     return { summary: result };

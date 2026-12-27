@@ -1,5 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/unauthorized")({
@@ -17,6 +18,13 @@ export const Route = createFileRoute("/unauthorized")({
 });
 
 function UnauthorizedPage() {
+  const navigate = useNavigate();
+
+  async function handleBackToSignIn() {
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-6">
       <section className="max-w-md text-center">
@@ -25,8 +33,8 @@ function UnauthorizedPage() {
         <p className="mt-3 text-sm text-muted-foreground">
           Ask a workspace admin to approve your account. Once approved, sign in again to continue.
         </p>
-        <Button asChild className="mt-6">
-          <Link to="/auth">Go to sign in</Link>
+        <Button onClick={handleBackToSignIn} className="mt-6">
+          Sign out &amp; go to sign in
         </Button>
       </section>
     </main>

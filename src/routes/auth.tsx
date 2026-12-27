@@ -97,8 +97,14 @@ function AuthPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted px-4 py-10">
-      <div className="w-full max-w-md">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-muted px-4 py-10">
+      <img
+        src="/art/heritage.jpg"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none fixed bottom-0 left-0 z-0 h-[46vh] w-auto select-none object-contain opacity-[0.06] mix-blend-multiply dark:invert dark:opacity-[0.05] dark:mix-blend-screen"
+      />
+      <div className="relative z-10 w-full max-w-md">
         <Link to="/" className="mb-6 flex items-center justify-center gap-2">
           <span className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <Hexagon className="size-5" />

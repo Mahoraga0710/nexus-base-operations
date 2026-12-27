@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
 const ROLES: AppRole[] = ["admin", "employee"];
 
 function SettingsPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const queryClient = useQueryClient();
 
   const { data: people = [], isLoading } = useQuery({
@@ -47,18 +47,48 @@ function SettingsPage() {
   });
 
   async function changeRole(userId: string, role: AppRole) {
-    const del = await supabase.from("user_roles").delete().eq("user_id", userId);
-    if (del.error) {
-      toast.error(del.error.message);
+    const target = people.find((p) => p.id === userId);
+    const adminCount = people.filter((p) => p.role === "admin").length;
+
+    if (target?.role === "admin" && role !== "admin") {
+      if (adminCount <= 1) {
+        toast.error("You are the only admin. Promote another user to admin before changing this role.");
+        return;
+      }
+      if (userId === user?.id) {
+        const confirmed = window.confirm(
+          "Demoting yourself will remove your admin access immediately. You'll need another admin to restore it. Continue?",
+        );
+        if (!confirmed) return;
+      }
+    }
+
+    const upd = await supabase.from("user_roles").update({ role }).eq("user_id", userId);
+    if (upd.error) {
+      toast.error("You don't have permission to change this role.");
       return;
     }
-    const ins = await supabase.from("user_roles").insert({ user_id: userId, role });
-    if (ins.error) {
-      toast.error(ins.error.message);
-      return;
+
+    // Best-effort audit log for role changes
+    if (user) {
+      const targetName = target?.full_name || userId;
+      await supabase
+        .from("activity_events")
+        .insert({
+          actor_id: user.id,
+          event_type: "role_changed",
+          entity_type: "user_role",
+          entity_id: userId,
+          summary: `Changed role for ${targetName} from ${target?.role ?? "none"} to ${role}`,
+        })
+        .then(({ error }) => {
+          if (error) console.warn("Failed to record role change audit event:", error.message);
+        });
     }
+
     toast.success("Role updated");
     queryClient.invalidateQueries({ queryKey: ["people"] });
+    queryClient.invalidateQueries({ queryKey: ["activity"] });
   }
 
   if (!isAdmin) {

@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, ShieldAlert } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
 import { supabase } from "@/integrations/supabase/client";
 import { personName, statusLabel, useStaff } from "@/lib/workspace";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -62,8 +64,14 @@ function ActivityPage() {
     }
   }
 
+  const flagCount = events.filter((e) => e.event_type === "conduct_flag").length;
+  const description =
+    events.length === 0
+      ? "Every change recorded by the system — newest first."
+      : `${events.length} ${events.length === 1 ? "event" : "events"} recorded${flagCount > 0 ? ` · ${flagCount} conduct ${flagCount === 1 ? "flag" : "flags"}` : ""} — newest first.`;
+
   return (
-    <AppShell title="Activity log" description="Every change recorded by the system — newest first.">
+    <AppShell title="Activity log" description={description}>
       <Card>
         <CardContent className="p-0">
           {isLoading ? (
@@ -80,16 +88,43 @@ function ActivityPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {events.map((e) => (
-                  <TableRow key={e.id}>
-                    <TableCell className="text-xs text-muted-foreground">{new Date(e.created_at).toLocaleString()}</TableCell>
-                    <TableCell className="text-sm font-medium">{e.actor_id ? personName(staff, e.actor_id) : "System"}</TableCell>
-                    <TableCell className="text-sm">
-                      {describe(e.event_type, (e.details ?? {}) as Details)}
-                      {e.summary && <span className="text-muted-foreground"> — {e.summary}</span>}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {events.map((e) => {
+                  const isFlag = e.event_type === "conduct_flag";
+                  const isRoleChange = e.event_type === "role_changed";
+                  return (
+                    <TableRow
+                      key={e.id}
+                      className={isFlag ? "bg-destructive/10 hover:bg-destructive/15" : undefined}
+                    >
+                      <TableCell className="text-xs text-muted-foreground">
+                        {new Date(e.created_at).toLocaleString()}
+                      </TableCell>
+                      <TableCell className="text-sm font-medium">
+                        {e.actor_id ? personName(staff, e.actor_id) : "System"}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {isFlag ? (
+                          <Badge variant="destructive" className="mr-2 gap-1">
+                            <AlertTriangle className="size-3" /> Conduct flag
+                          </Badge>
+                        ) : isRoleChange ? (
+                          <Badge variant="outline" className="mr-2 gap-1">
+                            <ShieldAlert className="size-3" /> Role change
+                          </Badge>
+                        ) : (
+                          <span className="font-medium">
+                            {describe(e.event_type, (e.details ?? {}) as Details)}
+                          </span>
+                        )}
+                        {e.summary && (
+                          <span className={isFlag ? "font-medium text-destructive" : "text-muted-foreground"}>
+                            {isFlag || isRoleChange ? e.summary : ` — ${e.summary}`}
+                          </span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}

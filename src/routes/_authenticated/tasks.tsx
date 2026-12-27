@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
 import { supabase } from "@/integrations/supabase/client";
+import { checkContentModeration } from "@/lib/moderation";
 import {
   PRIORITIES,
   TASK_STATUSES,
@@ -343,6 +344,14 @@ function TaskFormDialog({
       toast.error("Choose a project");
       return;
     }
+    const mod = await checkContentModeration(`${t} ${description}`, {
+      userId: user.id,
+      context: "task",
+    });
+    if (mod.blocked) {
+      toast.error(mod.message);
+      return;
+    }
     setSaving(true);
     const { error } = await supabase.from("tasks").insert({
       title: t,
@@ -488,6 +497,14 @@ function TaskDetailDialog({
       toast.error("Comment is too long");
       return;
     }
+    const mod = await checkContentModeration(text, {
+      userId: user.id,
+      context: "comment",
+    });
+    if (mod.blocked) {
+      toast.error(mod.message);
+      return;
+    }
     setPosting(true);
     const { error } = await supabase.from("comments").insert({ task_id: task.id, author_id: user.id, body: text });
     setPosting(false);
@@ -528,7 +545,10 @@ function TaskDetailDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="pr-6">
             <input
@@ -659,7 +679,7 @@ function TaskDetailDialog({
         </div>
         <p className="text-xs text-muted-foreground">Status: {statusLabel(task.status)} · Created {new Date(task.created_at).toLocaleDateString()}</p>
 
-        <TaskFormDialog open={subOpen} onOpenChange={setSubOpen} parent={task} />
+        <TaskFormDialog open={subOpen} onOpenChange={setSubOpen} defaultProjectId={task.project_id} parent={task} />
       </DialogContent>
     </Dialog>
   );

@@ -9,6 +9,8 @@ import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
 import { supabase } from "@/integrations/supabase/client";
 import { summarizeProjectStatus } from "@/lib/ai.functions";
+import { friendlyError } from "@/lib/utils";
+import { checkContentModeration } from "@/lib/moderation";
 import {
   PRIORITIES,
   PROJECT_STATUSES,
@@ -60,9 +62,9 @@ function ProjectsPage() {
       if (error) throw error;
       const out: Record<string, { open: number; total: number }> = {};
       for (const t of data ?? []) {
-        out[t.project_id] ??= { open: 0, total: 0 };
-        out[t.project_id].total++;
-        if (t.status !== "done") out[t.project_id].open++;
+        const entry = (out[t.project_id] ??= { open: 0, total: 0 });
+        entry.total++;
+        if (t.status !== "done") entry.open++;
       }
       return out;
     },
@@ -76,14 +78,57 @@ function ProjectsPage() {
   const [aiProject, setAiProject] = useState<ProjectRow | null>(null);
   const [aiSummary, setAiSummary] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiCachedAt, setAiCachedAt] = useState<string | null>(null);
 
-  async function runAiSummary(p: ProjectRow) {
+  async function runAiSummary(p: ProjectRow, force = false) {
     setAiProject(p);
     setAiSummary("");
+    setAiCachedAt(null);
+    const c = counts[p.id] ?? { open: 0, total: 0 };
+    const fingerprint = JSON.stringify({
+      name: p.name,
+      description: p.description ?? "",
+      status: p.status,
+      priority: p.priority,
+      dueDate: p.due_date ?? "",
+      open: c.open,
+      total: c.total,
+    });
+    const cacheKey = `nexus:ai-summary:${p.id}`;
+
+    if (!force && typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { fingerprint: string; summary: string; savedAt: string };
+          if (parsed.fingerprint === fingerprint && parsed.summary) {
+            setAiSummary(parsed.summary);
+            setAiCachedAt(parsed.savedAt);
+            return;
+          }
+        }
+      } catch {
+        // Ignore invalid cache entries
+      }
+    }
+
     setAiLoading(true);
     try {
-      const c = counts[p.id] ?? { open: 0, total: 0 };
+      const { data: projectTasks } = await supabase
+        .from("tasks")
+        .select("title, status, priority, due_date")
+        .eq("project_id", p.id)
+        .order("due_date", { ascending: true })
+        .limit(30);
+
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) {
+        throw new Error("Please sign in to generate AI summaries.");
+      }
+
       const res = await summarizeFn({
+        headers: { Authorization: `Bearer ${accessToken}` },
         data: {
           name: p.name,
           description: p.description ?? "",
@@ -92,9 +137,15 @@ function ProjectsPage() {
           dueDate: p.due_date ?? "",
           openTasks: c.open,
           totalTasks: c.total,
+          tasks: projectTasks ?? [],
         },
       });
       setAiSummary(res.summary);
+      if (typeof window !== "undefined") {
+        const savedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        localStorage.setItem(cacheKey, JSON.stringify({ fingerprint, summary: res.summary, savedAt }));
+        setAiCachedAt(savedAt);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to generate AI summary.");
       setAiProject(null);
@@ -135,6 +186,14 @@ function ProjectsPage() {
       toast.error("Name must be 120 characters or fewer");
       return;
     }
+    const mod = await checkContentModeration(`${name} ${form.description}`, {
+      userId: user.id,
+      context: "project",
+    });
+    if (mod.blocked) {
+      toast.error(mod.message);
+      return;
+    }
     setSaving(true);
     const payload = {
       name,
@@ -149,7 +208,7 @@ function ProjectsPage() {
       : await supabase.from("projects").insert({ ...payload, created_by: user.id });
     setSaving(false);
     if (res.error) {
-      toast.error(res.error.message);
+      toast.error(friendlyError(res.error));
       return;
     }
     toast.success(editing ? "Project updated" : "Project created");
@@ -161,12 +220,12 @@ function ProjectsPage() {
     if (!window.confirm(`Delete "${p.name}" and all its tasks?`)) return;
     const { error: commentsError } = await supabase.from("comments").delete().eq("project_id", p.id);
     if (commentsError) {
-      toast.error(commentsError.message);
+      toast.error(friendlyError(commentsError));
       return;
     }
     const { error: tasksError } = await supabase.from("tasks").delete().eq("project_id", p.id);
     if (tasksError) {
-      toast.error(tasksError.message);
+      toast.error(friendlyError(tasksError));
       return;
     }
     const { error } = await supabase.from("projects").delete().eq("id", p.id);
@@ -180,11 +239,19 @@ function ProjectsPage() {
 
   return (
     <AppShell title="Projects">
+      <img
+        src="/art/giorno.png"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none fixed bottom-0 right-2 z-0 h-[52vh] w-auto select-none object-contain opacity-[0.1] mix-blend-multiply dark:invert dark:opacity-[0.08] dark:mix-blend-screen"
+      />
       <div className="mb-4 flex items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{projects.length} projects</p>
-        <Button onClick={startCreate}>
-          <Plus className="mr-1 size-4" /> New project
-        </Button>
+        {isAdmin && (
+          <Button onClick={startCreate}>
+            <Plus className="mr-1 size-4" /> New project
+          </Button>
+        )}
       </div>
       <Card>
         <CardContent className="p-0">
@@ -228,9 +295,11 @@ function ProjectsPage() {
                       <Button size="icon" variant="ghost" onClick={() => runAiSummary(p)} aria-label="AI status summary" title="AI status summary">
                         <Sparkles className="size-4" />
                       </Button>
-                      <Button size="icon" variant="ghost" onClick={() => startEdit(p)} aria-label="Edit project">
-                        <Pencil className="size-4" />
-                      </Button>
+                      {(isAdmin || p.lead_id === user?.id) && (
+                        <Button size="icon" variant="ghost" onClick={() => startEdit(p)} aria-label="Edit project">
+                          <Pencil className="size-4" />
+                        </Button>
+                      )}
                       {isAdmin && (
                         <Button size="icon" variant="ghost" onClick={() => remove(p)} aria-label="Delete project">
                           <Trash2 className="size-4" />
@@ -311,7 +380,19 @@ function ProjectsPage() {
           <div className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-4 text-sm leading-relaxed">
             {aiLoading ? "Analyzing project status with Gemini…" : aiSummary}
           </div>
+          {aiCachedAt && !aiLoading && (
+            <p className="text-xs text-muted-foreground">
+              Saved at {aiCachedAt} · Automatically refreshes if project status, priority, deadline, or task counts change.
+            </p>
+          )}
           <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={aiLoading || !aiProject}
+              onClick={() => aiProject && runAiSummary(aiProject, true)}
+            >
+              Regenerate
+            </Button>
             <Button
               variant="outline"
               disabled={!aiSummary}

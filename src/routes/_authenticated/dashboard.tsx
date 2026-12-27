@@ -74,6 +74,12 @@ function DashboardPage() {
       title="Dashboard"
       description={`Signed in as ${profile?.full_name ?? "your account"}${primaryRole ? ` · ${primaryRole}` : ""}`}
     >
+      <img
+        src="/art/flow.jpg"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none fixed bottom-0 right-2 z-0 h-[46vh] w-auto select-none object-contain opacity-[0.17] mix-blend-multiply dark:invert dark:opacity-[0.12] dark:mix-blend-screen"
+      />
       <Card className="mb-6">
         <CardHeader>
           <CardTitle className="text-base">Your account</CardTitle>
