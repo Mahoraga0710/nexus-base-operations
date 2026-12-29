@@ -98,15 +98,35 @@ function TasksPage() {
     },
   });
 
+  const [quickFilter, setQuickFilter] = useState<"all" | "overdue" | "week" | "high">("all");
+
+  const isDueThisWeek = (dueDate: string | null, status: TaskStatus) => {
+    if (!dueDate || status === "done" || isOverdue(dueDate, status)) return false;
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    const due = new Date(`${dueDate}T00:00:00`);
+    const diffDays = (due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+    return diffDays >= 0 && diffDays <= 7;
+  };
+
+  const overdueCount = useMemo(
+    () => tasks.filter((t) => !t.parent_task_id && isOverdue(t.due_date, t.status)).length,
+    [tasks],
+  );
+
   const visible = useMemo(
     () =>
       tasks.filter(
         (t) =>
           !t.parent_task_id &&
           (!search.project || t.project_id === search.project) &&
-          (!search.mine || t.assignee_id === user?.id),
+          (!search.mine || t.assignee_id === user?.id) &&
+          (quickFilter === "all" ||
+            (quickFilter === "overdue" && isOverdue(t.due_date, t.status)) ||
+            (quickFilter === "week" && isDueThisWeek(t.due_date, t.status)) ||
+            (quickFilter === "high" && (t.priority === "high" || t.priority === "urgent"))),
       ),
-    [tasks, search.project, search.mine, user?.id],
+    [tasks, search.project, search.mine, user?.id, quickFilter],
   );
   const subCount = (id: string) => {
     const subs = tasks.filter((t) => t.parent_task_id === id);
@@ -158,6 +178,24 @@ function TasksPage() {
           }
         >
           My tasks
+        </Button>
+        <Button
+          variant={quickFilter === "overdue" ? "destructive" : "outline"}
+          onClick={() => setQuickFilter(quickFilter === "overdue" ? "all" : "overdue")}
+        >
+          Overdue{overdueCount > 0 ? ` (${overdueCount})` : ""}
+        </Button>
+        <Button
+          variant={quickFilter === "week" ? "default" : "outline"}
+          onClick={() => setQuickFilter(quickFilter === "week" ? "all" : "week")}
+        >
+          Due this week
+        </Button>
+        <Button
+          variant={quickFilter === "high" ? "default" : "outline"}
+          onClick={() => setQuickFilter(quickFilter === "high" ? "all" : "high")}
+        >
+          High / Urgent
         </Button>
         <div className="ml-auto flex items-center gap-2">
           <div className="flex rounded-md border p-0.5">
@@ -211,8 +249,26 @@ function TasksPage() {
                           </SelectContent>
                         </Select>
                       </TableCell>
-                      <TableCell className={`text-sm ${isOverdue(t.due_date, t.status) ? "font-medium text-destructive" : ""}`}>
-                        {t.due_date ?? "—"}
+                      <TableCell className="text-sm whitespace-nowrap">
+                        {t.due_date ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className={isOverdue(t.due_date, t.status) ? "font-medium text-destructive" : ""}>
+                              {t.due_date}
+                            </span>
+                            {isOverdue(t.due_date, t.status) && (
+                              <Badge variant="destructive" className="px-1.5 py-0 text-[10px]">
+                                Overdue
+                              </Badge>
+                            )}
+                            {isDueThisWeek(t.due_date, t.status) && (
+                              <Badge variant="outline" className="border-amber-500/60 px-1.5 py-0 text-[10px] text-amber-600 dark:text-amber-400">
+                                Due soon
+                              </Badge>
+                            )}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

@@ -1,78 +1,19 @@
+import {
+  RegExpMatcher,
+  englishDataset,
+  englishRecommendedTransformers,
+} from "obscenity";
+
 import { supabase } from "@/integrations/supabase/client";
 
-const SEVERE_TERMS = [
-  "nigger",
-  "nigga",
-  "faggot",
-  "fag",
-  "retard",
-  "kike",
-  "chink",
-  "spic",
-  "tranny",
-];
-
-const PROFANITY_TERMS = [
-  "fuck",
-  "shit",
-  "bitch",
-  "asshole",
-  "cunt",
-  "dickhead",
-  "motherfucker",
-];
-
-const LEET_MAP: Record<string, string> = {
-  "0": "o",
-  "1": "i",
-  "!": "i",
-  "3": "e",
-  "4": "a",
-  "@": "a",
-  "5": "s",
-  "$": "s",
-  "7": "t",
-  "+": "t",
-};
-
-function deLeet(input: string): string {
-  return input
-    .toLowerCase()
-    .split("")
-    .map((ch) => LEET_MAP[ch] ?? ch)
-    .join("");
-}
-
-function normalizeCollapsed(input: string): string {
-  return deLeet(input)
-    .replace(/[^a-z]/g, "")
-    .replace(/(.)\1{2,}/g, "$1");
-}
-
-function normalizeWords(input: string): string[] {
-  return deLeet(input)
-    .replace(/[.|_*~\-\\/]+/g, "")
-    .split(/\s+/)
-    .map((w) => w.replace(/[^a-z]/g, "").replace(/(.)\1{2,}/g, "$1"))
-    .filter(Boolean);
-}
+const matcher = new RegExpMatcher({
+  ...englishDataset.build(),
+  ...englishRecommendedTransformers,
+});
 
 export function containsBlockedLanguage(text: string): boolean {
   if (!text.trim()) return false;
-
-  const collapsed = normalizeCollapsed(text);
-  for (const term of SEVERE_TERMS) {
-    if (collapsed.includes(term)) return true;
-  }
-
-  const words = normalizeWords(text);
-  for (const w of words) {
-    if (SEVERE_TERMS.includes(w) || PROFANITY_TERMS.includes(w)) {
-      return true;
-    }
-  }
-
-  return false;
+  return matcher.hasMatch(text);
 }
 
 const STRIKE_THRESHOLD = 3;
@@ -85,31 +26,35 @@ export async function checkContentModeration(
     return { blocked: false };
   }
 
-  const storageKey = `nexus:mod-strikes:${options.userId ?? "anon"}`;
   let strikes = 1;
 
-  if (typeof window !== "undefined") {
-    try {
-      const prev = Number(localStorage.getItem(storageKey) ?? "0");
-      strikes = Number.isFinite(prev) ? prev + 1 : 1;
-      localStorage.setItem(storageKey, String(strikes));
-    } catch {
-      // ignore storage errors
-    }
-  }
+  if (options.userId) {
+    // Count prior server-recorded moderation strikes so clearing localStorage can't reset them.
+    const { count } = await supabase
+      .from("activity_events")
+      .select("id", { count: "exact", head: true })
+      .eq("actor_id", options.userId)
+      .in("event_type", ["conduct_warning", "conduct_flag"]);
 
-  if (strikes >= STRIKE_THRESHOLD && options.userId) {
+    strikes = (count ?? 0) + 1;
+
+    const eventType = strikes >= STRIKE_THRESHOLD ? "conduct_flag" : "conduct_warning";
+    const summary =
+      strikes >= STRIKE_THRESHOLD
+        ? `Flagged for repeated blocked language in ${options.context} (strike ${strikes})`
+        : `Blocked language attempt in ${options.context} (warning ${strikes}/${STRIKE_THRESHOLD})`;
+
     await supabase
       .from("activity_events")
       .insert({
         actor_id: options.userId,
-        event_type: "conduct_flag",
+        event_type: eventType,
         entity_type: "moderation",
         entity_id: options.userId,
-        summary: `Flagged for repeated blocked language in ${options.context} (strike ${strikes})`,
+        summary,
       })
       .then(({ error }) => {
-        if (error) console.warn("Failed to log conduct flag:", error.message);
+        if (error) console.warn("Failed to log moderation event:", error.message);
       });
   }
 
